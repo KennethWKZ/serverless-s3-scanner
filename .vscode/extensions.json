@@ -1,0 +1,11 @@
+{
+	"recommendations": [
+		"dbaeumer.vscode-eslint",
+		"davidanson.vscode-markdownlint",
+		"mikestead.dotenv",
+		"codezombiech.gitignore",
+		"esbenp.prettier-vscode",
+		"redhat.vscode-yaml",
+		"rgeraskin.vscode-commitizen-rg"
+	]
+}

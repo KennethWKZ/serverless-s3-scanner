@@ -1,0 +1,10 @@
+allowBuilds:
+  es5-ext: true
+  esbuild: true
+  osls: true
+shamefullyHoist: true
+strictPeerDependencies: true
+autoInstallPeers: true
+nodeLinker: hoisted
+enableGlobalVirtualStore: true
+pmOnFail: download

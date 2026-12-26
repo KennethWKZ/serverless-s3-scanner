@@ -1,0 +1,9 @@
+packageManager: pnpm
+peer: true
+
+# Target options: patch, minor, latest, semver, newest, greatest
+# - patch: x.x.PATCH (most conservative)
+# - minor: x.MINOR.x
+# - semver: respects package.json constraints (e.g., ^, ~)
+# - latest: any version (default)
+target: semver

@@ -1,0 +1,14 @@
+root = true
+
+[*.{mjs,cjs,js,ts,json}]
+indent_style = tab
+indent_size = 2
+trim_trailing_whitespace = true
+
+[*.{yml,yaml}]
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = true
+
+[*.md]
+trim_trailing_whitespace = true

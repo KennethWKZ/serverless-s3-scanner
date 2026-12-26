@@ -1,0 +1,207 @@
+# ClamAV definitions for the scanner image build (prod stack only: serverless.mjs excludes these from stg).
+# Written by the clamavDefinitions job (clamav-definitions/handler.py), read by CI image builds and by
+# local builds. Definitions are the same for both stages, so staging builds read this bucket too.
+Resources:
+  ClamavDefinitionsBucket:
+    Type: AWS::S3::Bucket
+    # Its state.json carries the job's ClamAV client uuid; keep it if the stack goes.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: ${self:custom.clamavDefinitions.bucket}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      # Versioned: the manifest pins each file's version, so a build copies one consistent set while the job writes,
+      # and a bad set can be rolled back. Replaced versions go after 30 days.
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-replaced-versions
+            Status: Enabled
+            Prefix: ''
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+          # S3 refuses ExpiredObjectDeleteMarker in a rule that also expires by days, so it has its own rule.
+          - Id: remove-expired-delete-markers
+            Status: Enabled
+            Prefix: ''
+            ExpiredObjectDeleteMarker: true
+
+  ClamavDefinitionsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ClamavDefinitionsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt ClamavDefinitionsBucket.Arn
+              - !Sub '${ClamavDefinitionsBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+          # Only the job writes, admins included: a changed set has to come from the ClamAV CDN through the job. To roll
+          # back by hand, an admin first edits this statement.
+          - Sid: OnlyTheJobWrites
+            Effect: Deny
+            Principal: '*'
+            Action:
+              - s3:PutObject
+              - s3:PutObjectAcl
+              - s3:PutObjectTagging
+              - s3:DeleteObject
+              - s3:DeleteObjectVersion
+              - s3:DeleteObjectTagging
+            Resource: !Sub '${ClamavDefinitionsBucket.Arn}/*'
+            Condition:
+              ArnNotEquals:
+                aws:PrincipalArn: arn:aws:iam::${aws:accountId}:role/${self:custom.clamavDefinitions.jobRole}
+          # The image build (scripts/fetch-definitions.sh) reads the current set only. Matched by aws:PrincipalArn, so
+          # Block Public Access accepts it.
+          - Sid: BuildReadsOnlyCurrentSet
+            Effect: Deny
+            Principal: '*'
+            Action: s3:GetObject*
+            NotResource: !Sub '${ClamavDefinitionsBucket.Arn}/${self:custom.clamavDefinitions.prefix}/current/*'
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: arn:aws:iam::${aws:accountId}:role/${self:custom.imageBuildRole}
+          - Sid: BuildReadsCurrentSet
+            Effect: Allow
+            Principal: '*'
+            Action:
+              - s3:GetObject
+              - s3:GetObjectVersion
+            Resource: !Sub '${ClamavDefinitionsBucket.Arn}/${self:custom.clamavDefinitions.prefix}/current/*'
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: arn:aws:iam::${aws:accountId}:role/${self:custom.imageBuildRole}
+          - Sid: BuildListsCurrentSet
+            Effect: Allow
+            Principal: '*'
+            Action: s3:ListBucket
+            Resource: !GetAtt ClamavDefinitionsBucket.Arn
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: arn:aws:iam::${aws:accountId}:role/${self:custom.imageBuildRole}
+              StringLike:
+                s3:prefix: ${self:custom.clamavDefinitions.prefix}/current/*
+
+  # Production only. Fires 16 hours after the job first saw a version S3 still lacks: later than a CDN cooldown (up to 12
+  # hours) clears by itself, earlier than image builds fail (24 hours).
+  ClamavDefinitionsStaleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ${self:service}-${sls:stage}-clamav-definitions-stale
+      AlarmDescription: >-
+        ClamAV has had newer definitions than s3://${self:custom.clamavDefinitions.bucket}/${self:custom.clamavDefinitions.prefix}/current/ for over 14 hours, so the job
+        ${self:service}-${sls:stage}-clamav-definitions is failing to fetch them. Scanner image builds and prod deploys fail once this reaches 24 hours. Check the job's CloudWatch logs (an HTTP 429
+        from the ClamAV CDN means a cooldown of up to 12 hours) and invoke the function once it is fixed. A quiet spell at ClamAV does not raise this alarm.
+      Namespace: S3Scanner
+      MetricName: ClamavDefinitionsHoursBehind
+      Dimensions:
+        - Name: Service
+          Value: ${self:service}
+      Statistic: Maximum
+      Period: 14400
+      EvaluationPeriods: 1
+      Threshold: 14
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: ignore
+      AlarmActions:
+        - ${self:custom.alarmTopic}
+      OKActions:
+        - ${self:custom.alarmTopic}
+
+  # Alert only: no build or deploy check reads the age. The longest gap seen by December 2026 was 87 hours.
+  ClamavDefinitionsQuietAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ${self:service}-${sls:stage}-clamav-definitions-quiet
+      AlarmDescription: >-
+        The newest daily.cvd in s3://${self:custom.clamavDefinitions.bucket}/${self:custom.clamavDefinitions.prefix}/current/ was built over 7 days ago. If the alarm
+        ${self:service}-${sls:stage}-clamav-definitions-stale is OK, ClamAV itself has published nothing newer: look for a notice at https://github.com/Cisco-Talos/clamav/issues and
+        https://lists.clamav.net. Uploads are still scanned, but without signatures for the newest malware. Image builds and prod deploys are not blocked by this.
+      Namespace: S3Scanner
+      MetricName: ClamavDefinitionsAgeHours
+      Dimensions:
+        - Name: Service
+          Value: ${self:service}
+      Statistic: Maximum
+      Period: 14400
+      EvaluationPeriods: 1
+      Threshold: 168
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: ignore
+      AlarmActions:
+        - ${self:custom.alarmTopic}
+      OKActions:
+        - ${self:custom.alarmTopic}
+
+  # Lambda's own metrics, so it also covers a run that dies before it can report, and a schedule that stopped. Five checks:
+  # a 12-hour CDN cooldown fails four runs in a row and then clears by itself.
+  ClamavDefinitionsJobAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ${self:service}-${sls:stage}-clamav-definitions-job
+      AlarmDescription: >-
+        The job ${self:service}-${sls:stage}-clamav-definitions (every 4 hours) has not had a successful run for about 20 hours: it is failing, or its schedule stopped. Until it runs, nobody knows
+        whether ClamAV has newer definitions, and scanner image builds and prod deploys fail once its last check is 24 hours old. Check the job's CloudWatch logs and its EventBridge schedule, then
+        invoke the function.
+      Metrics:
+        - Id: succeeded
+          Label: Successful runs
+          Expression: invocations - errors
+          ReturnData: true
+        - Id: invocations
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Invocations
+              Dimensions:
+                - Name: FunctionName
+                  Value: ${self:service}-${sls:stage}-clamav-definitions
+            Period: 14400
+            Stat: Sum
+        - Id: errors
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: ${self:service}-${sls:stage}-clamav-definitions
+            Period: 14400
+            Stat: Sum
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 5
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions:
+        - ${self:custom.alarmTopic}
+      OKActions:
+        - ${self:custom.alarmTopic}
+
+Outputs:
+  ClamavDefinitionsBucketName:
+    Value: !Ref ClamavDefinitionsBucket

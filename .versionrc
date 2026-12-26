@@ -1,0 +1,54 @@
+{
+    "releaseCommitMessageFormat": "chore(release): v{{currentTag}}",
+    "types": [
+        {
+            "type": "feat",
+            "section": "✨ Features"
+        },
+        {
+            "type": "fix",
+            "section": "🐛 Bug Fixes"
+        },
+        {
+            "type": "chore",
+            "section": "🚚 Chores"
+        },
+        {
+            "type": "docs",
+            "section": "📝 Documentation"
+        },
+        {
+            "type": "style",
+            "section": "💄 Styling"
+        },
+        {
+            "type": "build",
+            "section": "🔨 Builds"
+        },
+        {
+            "type": "ci",
+            "section": "🧑‍💻 Continuous Integrations"
+        },
+        {
+            "type": "refactor",
+            "section": "♻️ Code Refactoring"
+        },
+        {
+            "type": "perf",
+            "section": "⚡️ Performance Improvements"
+        },
+        {
+            "type": "test",
+            "section": "✅ Testing"
+        },
+        {
+            "type": "revert",
+            "section": "⏪️ Revert"
+        },
+        {
+            "type": "wip",
+            "hidden": true,
+            "section": "🚧 Work In Progress"
+        }
+    ]
+}

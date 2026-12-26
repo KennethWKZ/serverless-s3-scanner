@@ -1,0 +1,90 @@
+extensions:
+  S3BucketScanner:
+    # Customer uploads land here: the bucket outlives this stack.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      # Here, not in serverless.mjs: osls's provider.s3 schema rejects NoncurrentVersionExpiration and ExpiredObjectDeleteMarker.
+      # The bucket is versioned, so expiring or deleting a file only adds a delete marker: the old version has to
+      # expire as well, or every quarantined file (infected ones included) stays in the bucket.
+      LifecycleConfiguration:
+        Rules:
+          - Id: auto-delete-virus-rule
+            Status: Enabled
+            Prefix: quarantine/
+            ExpirationInDays: 7
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+          # S3 refuses ExpiredObjectDeleteMarker in a rule that also expires by days, so it has its own rule.
+          - Id: remove-expired-delete-markers
+            Status: Enabled
+            Prefix: quarantine/
+            ExpiredObjectDeleteMarker: true
+
+Resources:
+  ############################################################################
+  ### S3                                                                   ###
+  ############################################################################
+  ScannerS3BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    DependsOn:
+      - S3BucketScanner
+    Properties:
+      Bucket: !Sub ${S3BucketScanner}
+      PolicyDocument:
+        Statement:
+          - Action: s3:PutObject
+            Effect: Deny
+            NotResource:
+              # GuardDuty Malware Protection writes this test object to check its access; its role holds the only grant for it.
+              - !Sub '${S3BucketScanner.Arn}/malware-protection-resource-validation-object'
+              - !Sub '${S3BucketScanner.Arn}/quarantine/unknown/*'
+              - !Sub '${S3BucketScanner.Arn}/quarantine/csv/*.csv'
+              - !Sub '${S3BucketScanner.Arn}/quarantine/xlsx/*.xlsx'
+              - !Sub '${S3BucketScanner.Arn}/quarantine/json/*.json'
+              - !Sub '${S3BucketScanner.Arn}/quarantine/txt/*.txt'
+              - !Sub '${S3BucketScanner.Arn}/quarantine/pdf/*.pdf'
+              - !Sub '${S3BucketScanner.Arn}/quarantine/image/*.png'
+              - !Sub '${S3BucketScanner.Arn}/quarantine/image/*.jpg'
+              - !Sub '${S3BucketScanner.Arn}/quarantine/image/*.jpeg'
+            Principal: '*'
+          # The API that hands out upload forms (UPLOAD_API_ROLE): it signs uploads into quarantine/, then reads, tags,
+          # copies out and deletes the scanned file. Matched by aws:PrincipalArn, not as Principal, so this deploys
+          # before the role exists and Block Public Access accepts it.
+          - Sid: UploadApiObjects
+            Effect: Allow
+            Principal: '*'
+            Action:
+              - s3:GetObject
+              - s3:GetObjectTagging
+              - s3:PutObject
+              - s3:PutObjectAcl
+              - s3:PutObjectTagging
+              - s3:DeleteObject
+              - s3:AbortMultipartUpload
+              - s3:ListMultipartUploadParts
+            Resource: !Sub '${S3BucketScanner.Arn}/*'
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: arn:aws:iam::${aws:accountId}:role/${self:custom.uploadApiRole}
+          # HeadBucket and ListObjectsV2 need ListBucket.
+          - Sid: UploadApiList
+            Effect: Allow
+            Principal: '*'
+            Action: s3:ListBucket
+            Resource: !Sub '${S3BucketScanner.Arn}'
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: arn:aws:iam::${aws:accountId}:role/${self:custom.uploadApiRole}
+
+Outputs:
+  # Import it with Fn::ImportValue. While it's imported, CloudFormation refuses a deploy that changes or removes it.
+  ScannerS3Domain:
+    Value: ${self:custom.webDomain}
+    Export:
+      Name: sls-s3-scanner-${sls:stage}-ScannerS3Domain

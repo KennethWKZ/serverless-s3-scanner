@@ -1,0 +1,15 @@
+serverless/
+deploy/
+dist/
+doc/
+seeds/
+node_modules/
+.esbuild/
+.vscode/
+.eslintrc
+*.json
+pnpm-lock.yaml
+CHANGELOG.md
+.scratch/
+.build/
+.serverless/

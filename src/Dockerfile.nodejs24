@@ -1,0 +1,59 @@
+# ClamAV 1.5 from Amazon Linux 2023's own repo, the same OS release and glibc as the Lambda nodejs:24 base image.
+# The builder is plain amazonlinux:2023, not the Lambda image: Lambda ships openssl-snapsafe-libs, a reduced
+# libcrypto without the SEED cipher that libclamav needs. So clamd carries its own libraries in lib/,
+# and src/eventLambda.mjs starts it with LD_LIBRARY_PATH pointing there first.
+FROM amazonlinux:2023 AS builder
+
+WORKDIR /home/build
+
+RUN dnf install -y --setopt=install_weak_deps=False --setopt=tsflags=nodocs clamav1.5 clamd1.5 && \
+    dnf clean all && \
+    rm -rf /var/cache/dnf
+
+# Every library clamd loads, except glibc's own, which must come from the runtime image.
+# certs/ holds the key ClamAV 1.5 checks the signature files' .sign files against (CVDCertsDirectory in clamd.conf).
+RUN mkdir -p bin lib certs var/lib/clamav && \
+    cp /usr/sbin/clamd bin/ && \
+    cp /etc/certs/clamav.crt certs/ && \
+    for so in $(ldd bin/clamd | awk '/=> \// { print $3 }' | sort -u); do \
+        case "$(basename "$so")" in \
+            ld-linux*|libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*) ;; \
+            *) cp -L "$so" lib/ ;; \
+        esac; \
+    done
+
+# The virus signatures, copied from S3 by scripts/fetch-definitions.sh, which checks them against the job's manifest
+# and their age. They change daily; every layer above stays cached. The build fails unless each .cvd passes ClamAV's
+# own checks (its detached .sign against the CA cert in certs/, and its built-in signature) and the full set loads
+# and detects the EICAR test string, kept in two halves because antivirus deletes any file that holds it whole.
+COPY ./.definitions/*.cvd ./.definitions/*.sign var/lib/clamav/
+RUN printf '%s%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}' '$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > /tmp/eicar.txt
+RUN for cvd in var/lib/clamav/*.cvd; do \
+        sigtool --verify "$cvd" --cvdcertsdir certs && \
+        sigtool --info "$cvd" > /tmp/info.txt && \
+        grep -qx 'Verification OK.' /tmp/info.txt && \
+        echo "$(basename "$cvd"): $(grep -E '^(Version|Build time):' /tmp/info.txt | paste -sd' ' -)" || exit 1; \
+    done && \
+    clamscan --database=var/lib/clamav --cvdcertsdir=certs --no-summary /tmp/eicar.txt; \
+    test $? -eq 1 && \
+    rm /tmp/info.txt /tmp/eicar.txt
+
+FROM public.ecr.aws/lambda/nodejs:24
+
+# Rarely changes: binaries, their libraries and config.
+COPY --from=builder /home/build/bin ./bin
+COPY --from=builder /home/build/lib ./lib
+COPY --from=builder /home/build/certs ./certs
+COPY ./src/clamd.conf ./
+
+# Fails the build when the bundled libraries don't load on the runtime image.
+RUN LD_LIBRARY_PATH="${LAMBDA_TASK_ROOT}/lib" ./bin/clamd -c ./clamd.conf --version
+
+# Changes daily: the virus signatures.
+COPY --from=builder /home/build/var/lib/clamav ./var/lib/clamav
+
+# Changes every release: config and the bundled handler.
+COPY ./config ./config
+COPY ./.build/* package.json ./
+
+CMD ["eventLambda.handler"]

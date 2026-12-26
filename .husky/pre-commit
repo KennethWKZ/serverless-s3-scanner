@@ -1,0 +1,6 @@
+# A detached HEAD (a rebase stopping to reword or edit) has no branch name to validate; the staged files are still linted.
+if git symbolic-ref -q HEAD >/dev/null; then
+	pnpm precommit
+else
+	pnpm exec lint-staged
+fi

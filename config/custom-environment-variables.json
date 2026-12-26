@@ -1,0 +1,11 @@
+{
+	"service": "SERVICE_NAME",
+	"env": "NODE_ENV",
+	"logLevel": "LOG_LEVEL",
+	"xRay": {
+		"__name": "ENABLE_XRAY",
+		"__format": "boolean"
+	},
+	"awsRegion": "REGION",
+	"timezone": "TIMEZONE"
+}

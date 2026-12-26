@@ -1,0 +1,5 @@
+{
+	"env": "staging",
+	"isDebug": false,
+	"xRay": false
+}

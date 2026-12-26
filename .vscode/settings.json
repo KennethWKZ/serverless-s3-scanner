@@ -1,0 +1,103 @@
+{
+	"[javascript]": {
+		"editor.codeActionsOnSave": {
+			"source.fixAll.eslint": "explicit",
+			"source.organizeImports": "never"
+		},
+		"editor.defaultFormatter": "esbenp.prettier-vscode"
+	},
+	"[json]": {
+		"editor.defaultFormatter": "vscode.json-language-features"
+	},
+	"[jsonc]": {
+		"editor.defaultFormatter": "vscode.json-language-features"
+	},
+	"[markdown]": {
+		"editor.defaultFormatter": "esbenp.prettier-vscode",
+		"editor.codeActionsOnSave": {
+			"source.fixAll.markdownlint": "explicit"
+		},
+		"editor.formatOnPaste": true
+	},
+	"[typescript]": {
+		"editor.codeActionsOnSave": {
+			"source.fixAll.eslint": "explicit",
+			"source.organizeImports": "never"
+		},
+		"editor.defaultFormatter": "dbaeumer.vscode-eslint"
+	},
+	"[yaml]": {
+		"editor.autoIndent": "full",
+		"editor.defaultFormatter": "esbenp.prettier-vscode",
+		"editor.detectIndentation": true,
+		// "editor.quickSuggestions": {
+		//     "other": true,
+		//     "comments": false,
+		//     "strings": false
+		// }
+		"editor.insertSpaces": true,
+		"editor.tabSize": 2
+	},
+	"diffEditor.ignoreTrimWhitespace": true,
+	"editor.bracketPairColorization.enabled": true,
+	"editor.defaultFormatter": "esbenp.prettier-vscode",
+	"editor.formatOnSave": true,
+	"eslint.codeAction.showDocumentation": {
+		"enable": true
+	},
+	"eslint.format.enable": true,
+	"eslint.runtime": "node",
+	"explorer.confirmDelete": false,
+	"files.associations": {
+		".env": "dotenv",
+		".env.*": "dotenv",
+		".prettierrc": "yaml",
+		"*.config": "yaml",
+		"*.template": "NGINX",
+		"*.yml": "yaml",
+		"tslint.json": "jsonc"
+	},
+	"files.autoSave": "afterDelay",
+	"files.eol": "\n",
+	"git.enableSmartCommit": true,
+	"json.format.enable": true,
+	"prettier.requireConfig": true,
+	"problems.showCurrentInStatus": true,
+	"js/ts.preferences.importModuleSpecifier": "non-relative",
+	"js/ts.preferences.autoImportSpecifierExcludeRegexes": ["^config$", "^node:process$", "^typescript-eslint$"],
+	"eslint.bulkSuppression.enable": true,
+	"eslint.bulkSuppression.severity": "hint",
+	"js/ts.updateImportsOnFileMove.enabled": "always",
+	"js/ts.preferences.preferTypeOnlyAutoImports": true,
+	"yaml.customTags": [
+		"!Equals sequence",
+		"!FindInMap sequence",
+		"!GetAtt",
+		"!GetAZs",
+		"!ImportValue",
+		"!Join sequence",
+		"!Ref",
+		"!Select sequence",
+		"!Split sequence",
+		"!Sub",
+		"!And",
+		"!And sequence",
+		"!If",
+		"!If sequence",
+		"!Not",
+		"!Not sequence",
+		"!Equals",
+		"!Or",
+		"!Or sequence",
+		"!FindInMap",
+		"!Base64",
+		"!Join",
+		"!Cidr",
+		"!Sub sequence",
+		"!ImportValue sequence",
+		"!Select",
+		"!Split"
+	],
+	"yaml.format.printWidth": 150,
+	"yaml.format.singleQuote": true
+}

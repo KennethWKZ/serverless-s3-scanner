@@ -1,0 +1,10 @@
+# Build context: only what src/Dockerfile.nodejs* copies. Everything else (node_modules above all) stays out.
+*
+!.build
+!config
+!package.json
+!src
+src/*
+!src/clamd.conf
+# The ClamAV definitions scripts/fetch-definitions.sh copies from S3.
+!.definitions

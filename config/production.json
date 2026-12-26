@@ -1,0 +1,5 @@
+{
+	"env": "production",
+	"isDebug": false,
+	"xRay": true
+}
