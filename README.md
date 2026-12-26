@@ -1,12 +1,17 @@
 # serverless-s3-scanner
 
-Antivirus scanning for files uploaded to Amazon S3. ClamAV runs inside an arm64 AWS Lambda container image: every object created under `quarantine/` is streamed to `clamd`, and the result is written
-back as tags on the object. Deployed with the Serverless Framework (the [osls](https://github.com/oss-serverless/serverless) fork).
+Antivirus scanning for files uploaded to Amazon S3. ClamAV runs as a daemon (`clamd`) inside an arm64 AWS Lambda container image: every object created under `quarantine/` is streamed to `clamd`, and
+the result is written back as tags on the object. Deployed with the Serverless Framework (the [osls](https://github.com/oss-serverless/serverless) fork).
 
 ## How it works
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
+  <img src="docs/architecture.png" alt="Architecture: your application uploads to quarantine/ in S3, an S3 event starts the scanner Lambda, the ClamAV daemon (clamd) scans the file and the Lambda writes the avStatus tag. A scheduled job copies ClamAV definitions from the ClamAV CDN to S3 for the image build.">
+</picture>
+
 1. A file lands in `s3://<bucket>/quarantine/...`. The bucket policy only accepts the folders and extensions listed in `resources/s3/extensions.yml`.
-2. S3 invokes the scanner Lambda, which streams the object to `clamd` without writing it to disk.
+2. S3 invokes the scanner Lambda, which streams the object to `clamd` over a Unix socket.
 3. The Lambda sets two tags on the object: `avStatus` and `avScannedAt`.
 4. Your application reads the tag, then copies clean files out of `quarantine/`. Whatever is left there expires after 7 days.
 
@@ -18,6 +23,13 @@ back as tags on the object. Deployed with the Serverless Framework (the [osls](h
 | `PROCCESSING_ERROR` | The scan failed (the spelling is part of the tag's value)   |
 
 Treat anything other than `CLEAN` as unsafe, a missing tag included.
+
+### Why the ClamAV daemon
+
+The Lambda runs `clamd`, ClamAV's daemon, not the one-shot `clamscan` command. `clamscan` loads the full signature set every time it runs, which takes far longer than scanning a typical file. `clamd`
+loads it once, when a Lambda environment starts, and stays in memory, so later files handled by that environment skip the load.
+
+The first scan in a new environment still waits for that load, about 10 to 15 seconds. In production, `serverless-plugin-warmup` keeps a few environments warm to avoid it.
 
 The stack also creates a CloudFront distribution and a Route 53 record in front of the bucket, and, in production only, a scheduled job that keeps the ClamAV definitions current in S3.
 

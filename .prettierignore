@@ -13,3 +13,4 @@ CHANGELOG.md
 .scratch/
 .build/
 .serverless/
+docs/*.html
