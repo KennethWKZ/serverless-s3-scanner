@@ -127,4 +127,6 @@ Three alarms cover the job: `-stale` (ClamAV has had a newer version than S3 for
 
 ## License
 
-[Apache License 2.0](LICENSE). ClamAV is a separate project under the GPL-2.0; the image build installs it from Amazon Linux's package repository.
+Copyright 2024-2026 Kenneth Wong. Licensed under the [Apache License 2.0](LICENSE); keep the [NOTICE](NOTICE) file when you redistribute it.
+
+ClamAV is a separate project under the GPL-2.0; the image build installs it from Amazon Linux's package repository.
